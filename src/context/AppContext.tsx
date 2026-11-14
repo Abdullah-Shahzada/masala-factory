@@ -1158,12 +1158,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const bill = salesBills.find(b => b.id === id);
     if (!bill) return { success: false, message: 'Sales bill not found.' };
 
-    if (bill.receivedAmount > 0) {
-      return {
-        success: false,
-        message: `Deletion Blocked: Sales Bill ${bill.billNumber} has recorded payments (Rs. ${bill.receivedAmount.toLocaleString('en-PK')}). Cannot permanently delete.`
-      };
-    }
+    // Clean up initial payment receipt or allocations tied to this bill
+    setPaymentsReceived(prev => prev.filter(p => p.receiptNumber !== `REC-INIT-${bill.billNumber}`));
 
     setSalesBills(prev => prev.filter(b => b.id !== id));
     if (isDatabaseConnected()) {
@@ -1940,14 +1936,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const permanentDeletePurchase = (id: string, _passwordInput?: string): { success: boolean; message: string } => {
     const purchase = purchases.find(pb => pb.id === id);
     if (!purchase) return { success: false, message: 'Purchase record not found.' };
-    if (purchase.amountPaid > 0) {
-      return { success: false, message: 'Cannot permanently delete purchase with recorded payments.' };
-    }
+
+    // Clean up any linked supplier payments as well
+    setSupplierPayments(prev => prev.filter(sp =>
+      sp.purchaseBillId !== purchase.id &&
+      sp.purchaseBillNumber !== purchase.billNumber &&
+      sp.receiptNumber !== `SP-INIT-${purchase.billNumber}`
+    ));
 
     setPurchases(prev => prev.filter(pb => pb.id !== id));
     if (isDatabaseConnected()) {
       permanentDeleteRecordFromDatabase('purchases', id);
     }
+    notifyBroadcastSync();
     return {
       success: true,
       message: `Supplier Purchase ${purchase.billNumber} has been permanently deleted.`
@@ -1959,12 +1960,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!sp) return { success: false, message: 'Supplier payment not found.' };
 
     // Reverse payment from purchase bill
+    let updatedPb: PurchaseBill | null = null;
     setPurchases(prev => prev.map(pb => {
-      if (pb.id !== sp.purchaseBillId) return pb;
+      if (pb.id !== sp.purchaseBillId && pb.billNumber !== sp.purchaseBillNumber) return pb;
       const newPaid = Math.max(0, pb.amountPaid - sp.amountPaid);
       const newOutstanding = Math.max(0, pb.grandTotal - newPaid);
       const newStatus = calculatePaymentStatus(pb.grandTotal, newPaid);
-      return { ...pb, amountPaid: newPaid, outstandingAmount: newOutstanding, status: newStatus };
+      updatedPb = { ...pb, amountPaid: newPaid, outstandingAmount: newOutstanding, status: newStatus };
+      return updatedPb;
     }));
 
     setSupplierPayments(prev => prev.map(p => p.id === id ? {
@@ -1976,7 +1979,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (isDatabaseConnected()) {
       softDeleteRecordInSupabase('supplier_payments', id);
+      if (updatedPb) {
+        savePurchaseToSupabase(updatedPb);
+      }
     }
+    notifyBroadcastSync();
 
     return { success: true, message: `Supplier Payment ${sp.receiptNumber} soft-deleted. Moved to Recently Deleted.` };
   };
@@ -1986,12 +1993,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!sp) return { success: false, message: 'Supplier payment not found.' };
 
     // Re-apply payment to purchase bill
+    let updatedPb: PurchaseBill | null = null;
     setPurchases(prev => prev.map(pb => {
-      if (pb.id !== sp.purchaseBillId) return pb;
+      if (pb.id !== sp.purchaseBillId && pb.billNumber !== sp.purchaseBillNumber) return pb;
       const newPaid = pb.amountPaid + sp.amountPaid;
       const newOutstanding = Math.max(0, pb.grandTotal - newPaid);
       const newStatus = calculatePaymentStatus(pb.grandTotal, newPaid);
-      return { ...pb, amountPaid: newPaid, outstandingAmount: newOutstanding, status: newStatus };
+      updatedPb = { ...pb, amountPaid: newPaid, outstandingAmount: newOutstanding, status: newStatus };
+      return updatedPb;
     }));
 
     setSupplierPayments(prev => prev.map(p => p.id === id ? {
@@ -2003,7 +2012,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (isDatabaseConnected()) {
       restoreRecordInSupabase('supplier_payments', id);
+      if (updatedPb) {
+        savePurchaseToSupabase(updatedPb);
+      }
     }
+    notifyBroadcastSync();
 
     return { success: true, message: `Supplier Payment ${sp.receiptNumber} restored successfully.` };
   };
@@ -2016,6 +2029,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isDatabaseConnected()) {
       permanentDeleteRecordFromDatabase('supplier_payments', id);
     }
+    notifyBroadcastSync();
     return { success: true, message: `Supplier Payment ${sp.receiptNumber} permanently deleted.` };
   };
 

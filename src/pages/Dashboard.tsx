@@ -59,13 +59,18 @@ export const Dashboard: React.FC = () => {
     return items.filter(item => item.branchId === selectedBranchId);
   };
 
-  // Exclude soft-deleted sales bills from active KPI totals and feeds
+  // Exclude soft-deleted records from active KPI totals and feeds
   const activeBills = salesBills.filter(b => !b.isDeleted);
+  const activePayments = paymentsReceived.filter(p => !p.isDeleted);
+  const activePurchases = purchases.filter(pb => !pb.isDeleted);
+  const activeExpenses = expenses.filter(e => !e.isDeleted);
+  const activeSchedule = scheduleItems.filter(s => !s.isDeleted);
+
   const filteredBills = filterByBranch(activeBills);
-  const filteredPayments = filterByBranch(paymentsReceived);
-  const filteredPurchases = filterByBranch(purchases);
-  const filteredExpenses = filterByBranch(expenses);
-  const filteredSchedule = filterByBranch(scheduleItems);
+  const filteredPayments = filterByBranch(activePayments);
+  const filteredPurchases = filterByBranch(activePurchases);
+  const filteredExpenses = filterByBranch(activeExpenses);
+  const filteredSchedule = filterByBranch(activeSchedule);
 
   // Compute KPI metrics
   const totalSales = filteredBills.reduce((sum, b) => sum + b.grandTotal, 0);

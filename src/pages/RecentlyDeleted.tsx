@@ -162,6 +162,7 @@ export const RecentlyDeleted: React.FC = () => {
     { key: 'Sales Bill', label: 'Sales Bills', count: recentlyDeleted.filter(r => r.recordType === 'Sales Bill').length },
     { key: 'Payment Received', label: 'Payments Received', count: recentlyDeleted.filter(r => r.recordType === 'Payment Received').length },
     { key: 'Purchase Bill', label: 'Purchases', count: recentlyDeleted.filter(r => r.recordType === 'Purchase Bill').length },
+    { key: 'Supplier Payment', label: 'Supplier Payments', count: recentlyDeleted.filter(r => r.recordType === 'Supplier Payment').length },
     { key: 'Expense', label: 'Expenses', count: recentlyDeleted.filter(r => r.recordType === 'Expense').length },
     { key: 'Contact Party', label: 'Contacts', count: recentlyDeleted.filter(r => r.recordType === 'Contact Party').length },
     { key: 'Payment Schedule', label: 'Schedules', count: recentlyDeleted.filter(r => r.recordType === 'Payment Schedule').length }

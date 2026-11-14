@@ -921,8 +921,13 @@ app.delete('/api/sales-bills/:id', async (req, res) => {
   try {
     await conn.beginTransaction();
     const { id } = req.params;
+    const [bRows]: any = await conn.query('SELECT bill_number FROM sales_bills WHERE id = ?', [id]);
+    const billNo = bRows.length > 0 ? bRows[0].bill_number : null;
     await conn.query('DELETE FROM payment_allocations WHERE bill_id = ?', [id]);
     await conn.query('DELETE FROM sales_bill_items WHERE bill_id = ?', [id]);
+    if (billNo) {
+      await conn.query('DELETE FROM payments_received WHERE receipt_number = ?', [`REC-INIT-${billNo}`]);
+    }
     await conn.query('DELETE FROM sales_bills WHERE id = ?', [id]);
     await conn.commit();
     res.json({ success: true });
@@ -1144,8 +1149,14 @@ app.delete('/api/purchases/:id', async (req, res) => {
   try {
     await conn.beginTransaction();
     const { id } = req.params;
+    const [pRows]: any = await conn.query('SELECT bill_number FROM purchases WHERE id = ?', [id]);
+    const billNo = pRows.length > 0 ? pRows[0].bill_number : null;
     await conn.query('DELETE FROM purchase_items WHERE purchase_id = ?', [id]);
-    await conn.query('DELETE FROM supplier_payments WHERE purchase_id = ?', [id]);
+    if (billNo) {
+      await conn.query('DELETE FROM supplier_payments WHERE purchase_id = ? OR purchase_bill_number = ?', [id, billNo]);
+    } else {
+      await conn.query('DELETE FROM supplier_payments WHERE purchase_id = ?', [id]);
+    }
     await conn.query('DELETE FROM purchases WHERE id = ?', [id]);
     await conn.commit();
     res.json({ success: true });

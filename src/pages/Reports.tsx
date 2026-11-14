@@ -72,11 +72,11 @@ export const Reports: React.FC = () => {
     return true;
   };
 
-  // Filter out soft-deleted sales bills and apply branch and date filters
+  // Filter out soft-deleted records and apply branch and date filters
   const activeSalesBills = salesBills.filter(b => !b.isDeleted && (selectedBranchId === 'all' || b.branchId === selectedBranchId) && matchesDate(b.billDate));
-  const activePayments = paymentsReceived.filter(p => (selectedBranchId === 'all' || p.branchId === selectedBranchId) && matchesDate(p.paymentDate));
-  const activePurchases = purchases.filter(p => (selectedBranchId === 'all' || p.branchId === selectedBranchId) && matchesDate(p.billDate));
-  const activeExpenses = expenses.filter(e => (selectedBranchId === 'all' || e.branchId === selectedBranchId) && matchesDate(e.expenseDate));
+  const activePayments = paymentsReceived.filter(p => !p.isDeleted && (selectedBranchId === 'all' || p.branchId === selectedBranchId) && matchesDate(p.paymentDate));
+  const activePurchases = purchases.filter(p => !p.isDeleted && (selectedBranchId === 'all' || p.branchId === selectedBranchId) && matchesDate(p.billDate));
+  const activeExpenses = expenses.filter(e => !e.isDeleted && (selectedBranchId === 'all' || e.branchId === selectedBranchId) && matchesDate(e.expenseDate));
 
   // Audit: Missing Proof Items
   const missingProofSales = activeSalesBills.filter(b => !b.proofUrl);
