@@ -2175,7 +2175,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ...parties.filter(p => p.isDeleted).map(p => ({
       id: p.id,
       recordType: 'Contact Party' as const,
-      referenceNumber: p.id,
+      referenceNumber: p.type,
       title: `${p.type}: ${p.name} ${p.companyName ? `(${p.companyName})` : ''}`,
       partyName: p.name,
       amount: undefined,
@@ -2186,7 +2186,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ...scheduleItems.filter(s => s.isDeleted).map(s => ({
       id: s.id,
       recordType: 'Payment Schedule' as const,
-      referenceNumber: s.id,
+      referenceNumber: s.relatedBillNumber || '-',
       title: `${s.type === 'ToReceive' ? 'Receivable Reminder' : 'Payable Reminder'} — Due: ${s.dueDate}`,
       partyName: s.partyName,
       amount: s.scheduledAmount,

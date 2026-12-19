@@ -167,8 +167,7 @@ export const addWatermark = (
 const drawCompanyHeader = (
   doc: jsPDF, 
   company: CompanyProfile = DEFAULT_COMPANY, 
-  docTitle: string, 
-  docNumber?: string
+  docTitle: string
 ): number => {
   const activeCompany = getStoredCompanyProfile(company);
   const leftX = 14;
@@ -245,17 +244,10 @@ const drawCompanyHeader = (
   doc.setTextColor(5, 150, 105);
   doc.text(docTitle.toUpperCase(), 196, topY + 5, { align: 'right', maxWidth: 85 });
 
-  if (docNumber) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(15, 23, 42);
-    doc.text(`Doc #: ${docNumber}`, 196, topY + 11, { align: 'right' });
-  }
-
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Date: ${formatDate(new Date().toISOString())}`, 196, topY + 16, { align: 'right' });
+  doc.text(`Date: ${formatDate(new Date().toISOString())}`, 196, topY + 11, { align: 'right' });
 
   // Divider Line
   const headerBottomY = topY + 23;
@@ -272,8 +264,7 @@ const drawCompanyHeader = (
 const drawContinuationHeader = (
   doc: jsPDF, 
   company: CompanyProfile = DEFAULT_COMPANY, 
-  docTitle: string, 
-  docNumber?: string
+  docTitle: string
 ): number => {
   const activeCompany = getStoredCompanyProfile(company);
   const topY = 12;
@@ -286,13 +277,6 @@ const drawContinuationHeader = (
   doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
   doc.text(`${activeCompany.name} — ${docTitle} (Continued)`, 14, topY + 6);
-
-  if (docNumber) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(5, 150, 105);
-    doc.text(`Doc #: ${docNumber}`, 196, topY + 6, { align: 'right' });
-  }
 
   doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.5);
@@ -324,13 +308,13 @@ const drawFooter = (doc: jsPDF, totalPages: number) => {
    ========================================================================= */
 export const generateSalesBillPDF = (bill: SalesBill, company: CompanyProfile = DEFAULT_COMPANY): jsPDF => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  let y = drawCompanyHeader(doc, company, 'Sales Tax Invoice', bill.billNumber);
+  let y = drawCompanyHeader(doc, company, 'Sales Tax Invoice');
 
   // Bill Meta & Customer Info Box
   doc.setFillColor(248, 250, 252);
-  doc.roundedRect(14, y, 182, 26, 2, 2, 'F');
+  doc.roundedRect(14, y, 182, 30, 2, 2, 'F');
   doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(14, y, 182, 26, 2, 2, 'S');
+  doc.roundedRect(14, y, 182, 30, 2, 2, 'S');
 
   // Customer Details (Left)
   doc.setFont('helvetica', 'bold');
@@ -343,13 +327,13 @@ export const generateSalesBillPDF = (bill: SalesBill, company: CompanyProfile = 
   doc.setTextColor(15, 23, 42);
   // Truncate or wrap customer name if very long
   const customerNameLines = doc.splitTextToSize(bill.partyName || 'Customer', 95);
-  doc.text(customerNameLines[0], 18, y + 10);
+  doc.text(customerNameLines[0], 18, y + 10.5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
-  doc.text(`Contact: ${bill.partyPhone || 'N/A'}`, 18, y + 15);
-  doc.text(`Branch: ${resolveFactoryName(bill.branchId, bill.branchName)}`, 18, y + 20);
+  doc.text(`Contact: ${bill.partyPhone || 'N/A'}`, 18, y + 16);
+  doc.text(`Branch: ${resolveFactoryName(bill.branchId, bill.branchName)}`, 18, y + 21.5);
 
   // Invoice Details (Right)
   doc.setFont('helvetica', 'bold');
@@ -360,16 +344,17 @@ export const generateSalesBillPDF = (bill: SalesBill, company: CompanyProfile = 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
-  doc.text(`Invoice Date: ${formatDate(bill.billDate)}`, 125, y + 10);
-  doc.text(`Factory Branch: ${bill.branchName || resolveFactoryName(bill.branchId)}`, 125, y + 15);
+  doc.text(`Invoice #: ${bill.billNumber || 'N/A'}`, 125, y + 10.5);
+  doc.text(`Invoice Date: ${formatDate(bill.billDate)}`, 125, y + 15.5);
+  doc.text(`Factory Branch: ${bill.branchName || resolveFactoryName(bill.branchId)}`, 125, y + 20.5);
   
   // Status pill
   const statusColor = bill.status === 'Paid' ? [22, 163, 74] : (bill.status === 'Partially Paid' ? [217, 119, 6] : [220, 38, 38]);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(statusColor[0], statusColor[1], statusColor[2]);
-  doc.text(`Status: ${bill.status.toUpperCase()}`, 125, y + 20);
+  doc.text(`Status: ${bill.status.toUpperCase()}`, 125, y + 25.5);
 
-  y += 31;
+  y += 35;
 
   // Table Drawing Function
   const drawTableHeader = (curY: number): number => {
@@ -402,7 +387,7 @@ export const generateSalesBillPDF = (bill: SalesBill, company: CompanyProfile = 
     // Page break check
     if (y + rowHeight > 255) {
       doc.addPage();
-      y = drawContinuationHeader(doc, company, 'Sales Tax Invoice', bill.billNumber);
+      y = drawContinuationHeader(doc, company, 'Sales Tax Invoice');
       y = drawTableHeader(y);
     }
 
@@ -433,7 +418,7 @@ export const generateSalesBillPDF = (bill: SalesBill, company: CompanyProfile = 
   // Check if totals box and signatures fit on current page; otherwise add new page
   if (y + 55 > 265) {
     doc.addPage();
-    y = drawContinuationHeader(doc, company, 'Sales Tax Invoice', bill.billNumber);
+    y = drawContinuationHeader(doc, company, 'Sales Tax Invoice');
   }
 
   // Totals Box
@@ -501,7 +486,7 @@ export const generateSalesBillPDF = (bill: SalesBill, company: CompanyProfile = 
    ========================================================================= */
 export const generatePurchaseBillPDF = (purchase: PurchaseBill, company: CompanyProfile = DEFAULT_COMPANY): jsPDF => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  let y = drawCompanyHeader(doc, company, 'Purchase Voucher', purchase.billNumber);
+  let y = drawCompanyHeader(doc, company, 'Purchase Voucher');
 
   // Supplier & Voucher Meta Box
   doc.setFillColor(248, 250, 252);
@@ -574,7 +559,7 @@ export const generatePurchaseBillPDF = (purchase: PurchaseBill, company: Company
 
     if (y + rowHeight > 255) {
       doc.addPage();
-      y = drawContinuationHeader(doc, company, 'Purchase Voucher', purchase.billNumber);
+      y = drawContinuationHeader(doc, company, 'Purchase Voucher');
       y = drawTableHeader(y);
     }
 
@@ -604,7 +589,7 @@ export const generatePurchaseBillPDF = (purchase: PurchaseBill, company: Company
 
   if (y + 55 > 265) {
     doc.addPage();
-    y = drawContinuationHeader(doc, company, 'Purchase Voucher', purchase.billNumber);
+    y = drawContinuationHeader(doc, company, 'Purchase Voucher');
   }
 
   // Totals Box
@@ -676,7 +661,7 @@ export const generatePaymentReceivedPDF = (
   allPayments?: PaymentReceived[]
 ): jsPDF => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  let y = drawCompanyHeader(doc, company, 'Official Payment Receipt', payment.receiptNumber);
+  let y = drawCompanyHeader(doc, company, 'Official Payment Receipt');
 
   // Compute exact financial breakdown
   const bills = (allBills && allBills.length > 0) ? allBills : getStoredSalesBills();
@@ -716,12 +701,13 @@ export const generatePaymentReceivedPDF = (
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
   const timeStr = payment.paymentTime ? ` at ${payment.paymentTime}` : '';
-  doc.text(`Date: ${formatDate(payment.paymentDate)}${timeStr}`, 125, y + 11);
-  doc.text(`Method: ${payment.paymentMethod}`, 125, y + 16.5);
+  doc.text(`Receipt #: ${payment.receiptNumber || 'N/A'}`, 125, y + 10);
+  doc.text(`Date: ${formatDate(payment.paymentDate)}${timeStr}`, 125, y + 15);
+  doc.text(`Method: ${payment.paymentMethod}`, 125, y + 20);
   if (payment.referenceNo) {
-    doc.text(`Ref / Trx #: ${payment.referenceNo}`, 125, y + 21.5);
+    doc.text(`Ref / Trx #: ${payment.referenceNo}`, 125, y + 25);
   } else {
-    doc.text(`Status: ${(payment.status || 'Completed').toUpperCase()}`, 125, y + 21.5);
+    doc.text(`Status: ${(payment.status || 'Completed').toUpperCase()}`, 125, y + 25);
   }
 
   y += 35;
@@ -789,7 +775,7 @@ export const generatePaymentReceivedPDF = (
 
       if (y + totalBlockHeight > 255) {
         doc.addPage();
-        y = drawContinuationHeader(doc, company, 'Official Payment Receipt', payment.receiptNumber);
+        y = drawContinuationHeader(doc, company, 'Official Payment Receipt');
         y = drawBreakdownHeader(y);
       }
 
@@ -849,7 +835,7 @@ export const generatePaymentReceivedPDF = (
   if (payment.notes) {
     if (y + 20 > 255) {
       doc.addPage();
-      y = drawContinuationHeader(doc, company, 'Official Payment Receipt', payment.receiptNumber);
+      y = drawContinuationHeader(doc, company, 'Official Payment Receipt');
     }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
@@ -884,7 +870,7 @@ export const generatePaymentReceivedPDF = (
    ========================================================================= */
 export const generateExpensePDF = (expense: Expense, company: CompanyProfile = DEFAULT_COMPANY): jsPDF => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  let y = drawCompanyHeader(doc, company, 'Factory Expense Voucher', expense.expenseNumber);
+  let y = drawCompanyHeader(doc, company, 'Factory Expense Voucher');
 
   doc.setFillColor(248, 250, 252);
   doc.roundedRect(14, y, 182, 32, 2, 2, 'F');
@@ -915,9 +901,10 @@ export const generateExpensePDF = (expense: Expense, company: CompanyProfile = D
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
-  doc.text(`Expense Date: ${formatDate(expense.expenseDate)}`, 125, y + 11);
-  doc.text(`Payment Method: ${expense.paymentMethod}`, 125, y + 16.5);
-  doc.text(`Proof Status: ${expense.proofStatus || 'Not Required'}`, 125, y + 22);
+  doc.text(`Voucher #: ${expense.expenseNumber || 'N/A'}`, 125, y + 10);
+  doc.text(`Expense Date: ${formatDate(expense.expenseDate)}`, 125, y + 15);
+  doc.text(`Payment Method: ${expense.paymentMethod}`, 125, y + 20);
+  doc.text(`Proof Status: ${expense.proofStatus || 'Not Required'}`, 125, y + 25);
 
   y += 38;
 
@@ -982,7 +969,7 @@ export const generateExpensePDF = (expense: Expense, company: CompanyProfile = D
    ========================================================================= */
 export const generateSupplierPaymentPDF = (payment: SupplierPayment, company: CompanyProfile = DEFAULT_COMPANY): jsPDF => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  let y = drawCompanyHeader(doc, company, 'Supplier Payment Voucher', payment.receiptNumber);
+  let y = drawCompanyHeader(doc, company, 'Supplier Payment Voucher');
 
   doc.setFillColor(248, 250, 252);
   doc.roundedRect(14, y, 182, 32, 2, 2, 'F');
@@ -1013,10 +1000,11 @@ export const generateSupplierPaymentPDF = (payment: SupplierPayment, company: Co
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
-  doc.text(`Date Paid: ${formatDate(payment.paymentDate)}`, 125, y + 11);
-  doc.text(`Method: ${payment.paymentMethod}`, 125, y + 16.5);
+  doc.text(`Voucher #: ${payment.receiptNumber || 'N/A'}`, 125, y + 10);
+  doc.text(`Date Paid: ${formatDate(payment.paymentDate)}`, 125, y + 15);
+  doc.text(`Method: ${payment.paymentMethod}`, 125, y + 20);
   if (payment.referenceNo) {
-    doc.text(`Bank / Trx Ref: ${payment.referenceNo}`, 125, y + 22);
+    doc.text(`Bank / Trx Ref: ${payment.referenceNo}`, 125, y + 25);
   }
 
   y += 38;
@@ -1092,7 +1080,7 @@ export const generateLedgerStatementPDF = (
   branchName: string = 'All Branches'
 ): jsPDF => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  let y = drawCompanyHeader(doc, company, 'Statement of Account', `STMT-${party.id.toUpperCase()}`);
+  let y = drawCompanyHeader(doc, company, 'Statement of Account');
 
   // Summary Metrics
   const totalSales = transactions
@@ -1209,7 +1197,7 @@ export const generateLedgerStatementPDF = (
 
     if (y + rowHeight > 265) {
       doc.addPage();
-      y = drawContinuationHeader(doc, company, 'Statement of Account', `STMT-${party.id.toUpperCase()}`);
+      y = drawContinuationHeader(doc, company, 'Statement of Account');
       y = drawTableHeader(y);
     }
 

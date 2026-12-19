@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { PaymentReceived, PaymentMethod, BranchId, PaymentAllocation, ProofStatus } from '../types';
-import { formatPKR, formatDate } from '../utils/formatters';
+import { formatPKR, formatDate, formatTransactionTimestamp } from '../utils/formatters';
 import { Modal } from '../components/common/Modal';
 import { CurrencyInput } from '../components/common/CurrencyInput';
 import { ProofViewerModal } from '../components/common/ProofViewerModal';
@@ -25,7 +25,8 @@ import {
   MessageSquare,
   Download,
   Pencil,
-  Trash2
+  Trash2,
+  ArrowUpDown
 } from 'lucide-react';
 import { PasswordConfirmModal } from '../components/common/PasswordConfirmModal';
 import { ConfirmModal } from '../components/common/ConfirmModal';
@@ -48,7 +49,8 @@ export const PaymentsReceived: React.FC = () => {
     companyProfile 
   } = useApp();
 
-  // Pagination State
+  // Sorting & Pagination State
+  const [dateSortOrder, setDateSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
 
@@ -373,8 +375,20 @@ export const PaymentsReceived: React.FC = () => {
     return true;
   });
 
-  const totalRecords = filteredPayments.length;
-  const paginatedPayments = filteredPayments.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  // Date & Time Sorting
+  const sortedPayments = [...filteredPayments].sort((a, b) => {
+    const timeA = formatTransactionTimestamp(a.paymentDate, a.paymentTime, a.createdAt).sortTimestamp;
+    const timeB = formatTransactionTimestamp(b.paymentDate, b.paymentTime, b.createdAt).sortTimestamp;
+    if (timeA !== timeB) {
+      return dateSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+    }
+    const aKey = a.createdAt || a.id;
+    const bKey = b.createdAt || b.id;
+    return dateSortOrder === 'desc' ? bKey.localeCompare(aKey) : aKey.localeCompare(bKey);
+  });
+
+  const totalRecords = sortedPayments.length;
+  const paginatedPayments = sortedPayments.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const handleConfirmPassword = (password: string) => {
     if (!passwordModal.payment) return;
@@ -595,7 +609,28 @@ export const PaymentsReceived: React.FC = () => {
       </div>
 
       {/* History Table */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden space-y-3">
+        {/* Table Top Toolbar */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
+          <div className="text-slate-500 font-medium">
+            Showing <span className="font-semibold text-slate-800 dark:text-slate-200">Payments Received</span> ({totalRecords} records found)
+          </div>
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs">
+            <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <select
+              value={dateSortOrder}
+              onChange={(e) => {
+                setDateSortOrder(e.target.value as 'desc' | 'asc');
+                setCurrentPage(1);
+              }}
+              className="bg-transparent text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+              aria-label="Sort Payments Received By Date"
+            >
+              <option value="desc" className="dark:bg-slate-900">Newest to Oldest</option>
+              <option value="asc" className="dark:bg-slate-900">Oldest to Newest</option>
+            </select>
+          </div>
+        </div>
         {/* Mobile View: High-density interactive cards (< sm) */}
         <div className="block sm:hidden space-y-3 mb-4">
           {paginatedPayments.length > 0 ? (

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { SalesBill, BillItem, BranchId, PaymentStatus, PaymentReceived } from '../types';
-import { formatPKR, formatDate } from '../utils/formatters';
+import { formatPKR, formatDate, formatTransactionTimestamp } from '../utils/formatters';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { CurrencyInput } from '../components/common/CurrencyInput';
@@ -502,11 +502,16 @@ export const SalesBills: React.FC = () => {
 
   const displayList = activeTab === 'active' ? filteredActiveBills : filteredDeletedBills;
 
-  // Date Sorting
+  // Date & Time Sorting
   const sortedBills = [...displayList].sort((a, b) => {
-    const timeA = new Date(a.billDate).getTime();
-    const timeB = new Date(b.billDate).getTime();
-    return dateSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+    const timeA = formatTransactionTimestamp(a.billDate, a.billTime, a.createdAt).sortTimestamp;
+    const timeB = formatTransactionTimestamp(b.billDate, b.billTime, b.createdAt).sortTimestamp;
+    if (timeA !== timeB) {
+      return dateSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+    }
+    const aKey = a.createdAt || a.id;
+    const bKey = b.createdAt || b.id;
+    return dateSortOrder === 'desc' ? bKey.localeCompare(aKey) : aKey.localeCompare(bKey);
   });
 
   const totalRecords = sortedBills.length;
@@ -818,15 +823,21 @@ export const SalesBills: React.FC = () => {
             Showing <span className="font-semibold text-slate-800 dark:text-slate-200">{activeTab === 'active' ? 'Active Sales Bills' : 'Recently Deleted Bills'}</span> ({totalRecords} records found)
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setDateSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors shadow-xs"
-              title="Toggle Date Sort Order"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Date: {dateSortOrder === 'desc' ? 'Newest First' : 'Oldest First'}</span>
-            </button>
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs">
+              <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <select
+                value={dateSortOrder}
+                onChange={(e) => {
+                  setDateSortOrder(e.target.value as 'desc' | 'asc');
+                  setCurrentPage(1);
+                }}
+                className="bg-transparent text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+                aria-label="Sort Sales Bills By Date"
+              >
+                <option value="desc" className="dark:bg-slate-900">Newest to Oldest</option>
+                <option value="asc" className="dark:bg-slate-900">Oldest to Newest</option>
+              </select>
+            </div>
           </div>
         </div>
 

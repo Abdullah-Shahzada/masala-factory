@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { PurchaseBill, BillItem, BranchId, SupplierPayment, ProofStatus, PaymentMethod } from '../types';
-import { formatPKR, formatDate } from '../utils/formatters';
+import { formatPKR, formatDate, formatTransactionTimestamp } from '../utils/formatters';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { CurrencyInput } from '../components/common/CurrencyInput';
@@ -55,8 +55,10 @@ export const Purchases: React.FC = () => {
     companyProfile 
   } = useApp();
 
-  // Sorting & Pagination State
+  // Sorting & Pagination State (independent per ledger tab)
   const [dateSortOrder, setDateSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [billsSortOrder, setBillsSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [paymentsSortOrder, setPaymentsSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
 
@@ -473,8 +475,19 @@ export const Purchases: React.FC = () => {
     return true;
   });
 
-  const totalPaymentRecords = filteredSupplierPayments.length;
-  const paginatedSupplierPayments = filteredSupplierPayments.slice(
+  const sortedSupplierPayments = [...filteredSupplierPayments].sort((a, b) => {
+    const timeA = formatTransactionTimestamp(a.paymentDate, a.paymentTime, a.createdAt).sortTimestamp;
+    const timeB = formatTransactionTimestamp(b.paymentDate, b.paymentTime, b.createdAt).sortTimestamp;
+    if (timeA !== timeB) {
+      return paymentsSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+    }
+    const aKey = a.createdAt || a.id;
+    const bKey = b.createdAt || b.id;
+    return paymentsSortOrder === 'desc' ? bKey.localeCompare(aKey) : aKey.localeCompare(bKey);
+  });
+
+  const totalPaymentRecords = sortedSupplierPayments.length;
+  const paginatedSupplierPayments = sortedSupplierPayments.slice(
     (paymentPage - 1) * paymentPageSize,
     paymentPage * paymentPageSize
   );
@@ -504,11 +517,16 @@ export const Purchases: React.FC = () => {
     return true;
   });
 
-  // Date Sorting
+  // Date & Time Sorting (independent for Purchase Bills tab)
   const sortedPurchases = [...filteredPurchases].sort((a, b) => {
-    const timeA = new Date(a.billDate).getTime();
-    const timeB = new Date(b.billDate).getTime();
-    return dateSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+    const timeA = formatTransactionTimestamp(a.billDate, a.billTime, a.createdAt).sortTimestamp;
+    const timeB = formatTransactionTimestamp(b.billDate, b.billTime, b.createdAt).sortTimestamp;
+    if (timeA !== timeB) {
+      return billsSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+    }
+    const aKey = a.createdAt || a.id;
+    const bKey = b.createdAt || b.id;
+    return billsSortOrder === 'desc' ? bKey.localeCompare(aKey) : aKey.localeCompare(bKey);
   });
 
   const totalRecords = sortedPurchases.length;
@@ -561,15 +579,14 @@ export const Purchases: React.FC = () => {
     > = [];
 
     activePurchases.forEach(pb => {
-      const timeStr = pb.billTime || (pb.createdAt?.includes('T') ? pb.createdAt.slice(11, 16) : '00:00');
-      const sortTime = new Date(`${pb.billDate}T${timeStr.length === 5 ? timeStr : '00:00'}:00`).getTime();
+      const parsed = formatTransactionTimestamp(pb.billDate, pb.billTime, pb.createdAt);
       list.push({
         kind: 'bill',
         id: `pb-${pb.id}`,
         bill: pb,
         date: pb.billDate,
         time: pb.billTime,
-        sortTimestamp: isNaN(sortTime) ? new Date(pb.billDate).getTime() : sortTime,
+        sortTimestamp: parsed.sortTimestamp,
         docNumber: pb.billNumber,
         supplierId: pb.supplierId,
         supplierName: pb.supplierName,
@@ -586,15 +603,14 @@ export const Purchases: React.FC = () => {
     });
 
     activeSupplierPayments.forEach(sp => {
-      const timeStr = sp.paymentTime || (sp.createdAt?.includes('T') ? sp.createdAt.slice(11, 16) : '00:00');
-      const sortTime = new Date(`${sp.paymentDate}T${timeStr.length === 5 ? timeStr : '00:00'}:00`).getTime();
+      const parsed = formatTransactionTimestamp(sp.paymentDate, sp.paymentTime, sp.createdAt);
       list.push({
         kind: 'payment',
         id: `sp-${sp.id}`,
         payment: sp,
         date: sp.paymentDate,
         time: sp.paymentTime,
-        sortTimestamp: isNaN(sortTime) ? new Date(sp.paymentDate).getTime() : sortTime,
+        sortTimestamp: parsed.sortTimestamp,
         docNumber: sp.receiptNumber,
         billRefNumber: sp.purchaseBillNumber || '',
         supplierId: sp.supplierId,
@@ -635,7 +651,19 @@ export const Purchases: React.FC = () => {
 
   const sortedCombined = useMemo(() => {
     return [...filteredCombined].sort((a, b) => {
-      return dateSortOrder === 'desc' ? b.sortTimestamp - a.sortTimestamp : a.sortTimestamp - b.sortTimestamp;
+      if (a.sortTimestamp !== b.sortTimestamp) {
+        return dateSortOrder === 'desc' ? b.sortTimestamp - a.sortTimestamp : a.sortTimestamp - b.sortTimestamp;
+      }
+      if (dateSortOrder === 'desc') {
+        if (a.kind === 'payment' && b.kind === 'bill') return -1;
+        if (a.kind === 'bill' && b.kind === 'payment') return 1;
+      } else {
+        if (a.kind === 'bill' && b.kind === 'payment') return -1;
+        if (a.kind === 'payment' && b.kind === 'bill') return 1;
+      }
+      const aKey = (a.kind === 'bill' ? a.bill.createdAt : a.payment.createdAt) || a.id;
+      const bKey = (b.kind === 'bill' ? b.bill.createdAt : b.payment.createdAt) || b.id;
+      return dateSortOrder === 'desc' ? bKey.localeCompare(aKey) : aKey.localeCompare(bKey);
     });
   }, [filteredCombined, dateSortOrder]);
 
@@ -813,15 +841,21 @@ export const Purchases: React.FC = () => {
                 ))}
               </select>
 
-              <button
-                type="button"
-                onClick={() => setDateSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors shadow-xs whitespace-nowrap"
-                title="Toggle Date Sort Order"
-              >
-                <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span>{dateSortOrder === 'desc' ? 'Newest First' : 'Oldest First'}</span>
-              </button>
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs whitespace-nowrap">
+                <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <select
+                  value={dateSortOrder}
+                  onChange={(e) => {
+                    setDateSortOrder(e.target.value as 'desc' | 'asc');
+                    setCurrentPage(1);
+                  }}
+                  className="bg-transparent text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+                  aria-label="Sort All Transactions By Date"
+                >
+                  <option value="desc" className="dark:bg-slate-900">Newest to Oldest</option>
+                  <option value="asc" className="dark:bg-slate-900">Oldest to Newest</option>
+                </select>
+              </div>
 
               <div className="text-xs text-slate-500 font-medium whitespace-nowrap ml-2">
                 Showing <span className="font-bold text-slate-900 dark:text-white">{totalCombinedRecords}</span> Entries
@@ -1321,15 +1355,21 @@ export const Purchases: React.FC = () => {
             Showing <span className="font-semibold text-slate-800 dark:text-slate-200">Purchases & Supplier Bills</span> ({totalRecords} records found)
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setDateSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors shadow-xs"
-              title="Toggle Date Sort Order"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span>Date: {dateSortOrder === 'desc' ? 'Newest First' : 'Oldest First'}</span>
-            </button>
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs whitespace-nowrap">
+              <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <select
+                value={billsSortOrder}
+                onChange={(e) => {
+                  setBillsSortOrder(e.target.value as 'desc' | 'asc');
+                  setCurrentPage(1);
+                }}
+                className="bg-transparent text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+                aria-label="Sort Purchase Bills By Date"
+              >
+                <option value="desc" className="dark:bg-slate-900">Newest to Oldest</option>
+                <option value="asc" className="dark:bg-slate-900">Oldest to Newest</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -1609,6 +1649,22 @@ export const Purchases: React.FC = () => {
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
+
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs whitespace-nowrap">
+                <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <select
+                  value={paymentsSortOrder}
+                  onChange={(e) => {
+                    setPaymentsSortOrder(e.target.value as 'desc' | 'asc');
+                    setPaymentPage(1);
+                  }}
+                  className="bg-transparent text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+                  aria-label="Sort Supplier Payments By Date"
+                >
+                  <option value="desc" className="dark:bg-slate-900">Newest to Oldest</option>
+                  <option value="asc" className="dark:bg-slate-900">Oldest to Newest</option>
+                </select>
+              </div>
 
               <div className="text-xs text-slate-500 font-medium whitespace-nowrap">
                 Showing <span className="font-bold text-slate-900 dark:text-white">{totalPaymentRecords}</span> Receipts

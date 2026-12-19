@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { Modal } from '../common/Modal';
 import { Party, LedgerTransaction } from '../../types';
-import { formatPKR, formatDate } from '../../utils/formatters';
+import { formatPKR, formatDate, formatTransactionTimestamp } from '../../utils/formatters';
 import { generateStatementPrintHTML, printDocument, generateLedgerStatementPDF, shareOrDownloadPDF } from '../../utils/pdfGenerator';
-import { Printer, Download, Share2, Calendar, FileText, MessageCircle } from 'lucide-react';
+import { Printer, Download, Share2, Calendar, FileText, MessageCircle, ArrowUpDown } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { WhatsAppShareModal } from '../common/WhatsAppShareModal';
 import { formatLedgerStatementWAMessage } from '../../utils/whatsappHelper';
@@ -24,14 +24,35 @@ export const StatementModal: React.FC<StatementModalProps> = ({
   const { selectedBranchId, branches, companyProfile } = useApp();
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
+  const [dateSortOrder, setDateSortOrder] = useState<'desc' | 'asc'>('desc');
   const [isWAModalOpen, setIsWAModalOpen] = useState(false);
 
-  // Filter transactions by date
-  const filteredTransactions = transactions.filter(t => {
-    if (startDate && t.date < startDate) return false;
-    if (endDate && t.date > endDate) return false;
-    return true;
-  });
+  // Filter and sort transactions independently by actual date & time
+  const filteredTransactions = transactions
+    .filter(t => {
+      if (startDate && t.date < startDate) return false;
+      if (endDate && t.date > endDate) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const timeA = a.sortTimestamp ?? formatTransactionTimestamp(a.date, a.time, a.createdAt).sortTimestamp;
+      const timeB = b.sortTimestamp ?? formatTransactionTimestamp(b.date, b.time, b.createdAt).sortTimestamp;
+      if (timeA !== timeB) {
+        return dateSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+      }
+      const aIsBill = a.type === 'Sales Bill' || a.type === 'Purchase Bill';
+      const bIsBill = b.type === 'Sales Bill' || b.type === 'Purchase Bill';
+      if (dateSortOrder === 'desc') {
+        if (!aIsBill && bIsBill) return -1;
+        if (aIsBill && !bIsBill) return 1;
+      } else {
+        if (aIsBill && !bIsBill) return -1;
+        if (!aIsBill && bIsBill) return 1;
+      }
+      const aKey = a.createdAt || a.id;
+      const bKey = b.createdAt || b.id;
+      return dateSortOrder === 'desc' ? bKey.localeCompare(aKey) : aKey.localeCompare(bKey);
+    });
 
   const totalSales = filteredTransactions
     .filter(t => t.type === 'Sales Bill')
@@ -117,6 +138,18 @@ export const StatementModal: React.FC<StatementModalProps> = ({
                 Reset
               </button>
             )}
+            <div className="flex items-center gap-1.5 text-xs">
+              <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <select
+                value={dateSortOrder}
+                onChange={(e) => setDateSortOrder(e.target.value as 'desc' | 'asc')}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
+                aria-label="Sort Statement By Date"
+              >
+                <option value="desc">Newest to Oldest</option>
+                <option value="asc">Oldest to Newest</option>
+              </select>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
@@ -248,7 +281,6 @@ export const StatementModal: React.FC<StatementModalProps> = ({
           defaultMessage={waMessage}
           title={`Share Ledger Statement — ${party.name}`}
           recipientLabel={party.name}
-          referenceNumber={`STMT-${party.id.slice(-4).toUpperCase()}`}
           onDownloadDocument={handlePrint}
         />
       </div>

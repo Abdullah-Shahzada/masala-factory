@@ -19,7 +19,8 @@ import {
   Image as ImageIcon,
   Building2,
   Users,
-  Clock
+  Clock,
+  ArrowUpDown
 } from 'lucide-react';
 
 export const Ledger: React.FC = () => {
@@ -52,6 +53,7 @@ export const Ledger: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [dateSortOrder, setDateSortOrder] = useState<'desc' | 'asc'>('desc');
 
   const [statementModalOpen, setStatementModalOpen] = useState(false);
   const [proofModal, setProofModal] = useState<{ isOpen: boolean; url?: string; docNo?: string; notes?: string }>({ isOpen: false });
@@ -225,20 +227,26 @@ export const Ledger: React.FC = () => {
       };
     });
 
-    // Display newest-first while preserving each transaction's chronological running balance
+    // Display according to selected Date Sort Order while preserving each transaction's chronological running balance
     return computedList.sort((a, b) => {
-      if ((a.sortTimestamp ?? 0) !== (b.sortTimestamp ?? 0)) {
-        return (b.sortTimestamp ?? 0) - (a.sortTimestamp ?? 0);
+      const timeA = a.sortTimestamp ?? 0;
+      const timeB = b.sortTimestamp ?? 0;
+      if (timeA !== timeB) {
+        return dateSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
       }
-      // Reverse tie-breaker for display so payment is above bill when newest is at top
       const aIsBill = a.type === 'Sales Bill' || a.type === 'Purchase Bill';
       const bIsBill = b.type === 'Sales Bill' || b.type === 'Purchase Bill';
-      if (!aIsBill && bIsBill) return -1;
-      if (aIsBill && !bIsBill) return 1;
+      if (dateSortOrder === 'desc') {
+        if (!aIsBill && bIsBill) return -1;
+        if (aIsBill && !bIsBill) return 1;
+      } else {
+        if (aIsBill && !bIsBill) return -1;
+        if (!aIsBill && bIsBill) return 1;
+      }
 
       const aKey = a.createdAt || a.id;
       const bKey = b.createdAt || b.id;
-      return bKey.localeCompare(aKey);
+      return dateSortOrder === 'desc' ? bKey.localeCompare(aKey) : aKey.localeCompare(bKey);
     });
   };
 
@@ -450,6 +458,23 @@ export const Ledger: React.FC = () => {
               Reset
             </button>
           )}
+        </div>
+
+        {/* Date Sorting Filter */}
+        <div className="flex items-center gap-2 text-xs shrink-0">
+          <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          <label htmlFor="ledger-date-sort" className="font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+            Sort:
+          </label>
+          <select
+            id="ledger-date-sort"
+            value={dateSortOrder}
+            onChange={(e) => setDateSortOrder(e.target.value as 'desc' | 'asc')}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+          >
+            <option value="desc">Newest to Oldest</option>
+            <option value="asc">Oldest to Newest</option>
+          </select>
         </div>
 
         {/* Type Filter */}
